@@ -1,0 +1,26 @@
+{
+  "name": "Forja Mobile · Treino e dieta",
+  "short_name": "Forja",
+  "description": "Diário de treino, alimentação e progresso, com os dados só neste aparelho",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./#rotina",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c0d0f",
+  "theme_color": "#101113",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
