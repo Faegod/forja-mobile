@@ -1,26 +1,16 @@
 {
-  "name": "Forja Mobile · Treino e dieta",
+  "name": "Forja Mobile · Registros",
   "short_name": "Forja",
-  "description": "Diário de treino, alimentação e progresso, com os dados só neste aparelho",
+  "description": "Registro rápido de treino, alimentação, sono e hábitos. Dados só no aparelho; troca com o PC por arquivo.",
   "lang": "pt-BR",
-  "id": "./",
-  "start_url": "./#rotina",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0c0d0f",
-  "theme_color": "#101113",
+  "theme_color": "#0c0d0f",
   "icons": [
-    {
-      "src": "icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
