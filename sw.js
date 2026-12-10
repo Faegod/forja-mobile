@@ -1,7 +1,7 @@
 // Service worker do Forja Mobile: guarda o app inteiro no aparelho para abrir sem internet.
 // Nenhum dado do usuário passa por aqui (os registros ficam no IndexedDB). A versão nova só assume quando o app
 // é fechado por completo, para nunca trocar o código no meio de um registro.
-const BUILD = "a4e6fe1b22e23781";
+const BUILD = "557bf50ab0daae4b";
 const CACHE = "forja-mobile-" + BUILD;
 const ASSETS = ["./", "app.css", "icons/icon-192.png", "icons/icon-512.png", "index.html", "js/actions.js", "js/app.js", "js/forms.js", "js/idb.js", "js/meal.js", "js/pyjson.js", "js/schema.js", "js/sha256.js", "js/store.js", "js/sync.js", "js/ui.js", "js/workout.js", "manifest.webmanifest"];
 

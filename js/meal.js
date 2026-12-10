@@ -34,6 +34,13 @@ function itemMacros(st, item) {
   try { return computeItem(food, q, item.unit); } catch { return { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, grams: 0 }; }
 }
 
+// Opção marcada no planejamento da semana (PC → meal_week_plan) para esta data e refeição.
+function plannedOption(st, date, slot) {
+  if (!slot) return null;
+  const key = st.find("meal_week_plan", (p) => p.plan_date === date && p.slot_id === slot)?.[1].option_id;
+  return key && st.get("meal_options", key) ? key : null;
+}
+
 function optionItems(st, optionKey) {
   return st.filter("meal_option_items", (i) => i.option_id === optionKey && i.food_id && st.get("foods", i.food_id))
     .sort((a, b) => a[1].sort_order - b[1].sort_order)
@@ -84,43 +91,37 @@ export function openMeal(ctx, { entry = null } = {}) {
       <button type="button" class="btn ghost block" data-add-food>${icon("plus")} Adicionar alimento</button>
       ${existing ? `<button type="button" class="btn danger block" data-delete>${icon("trash")} Excluir refeição</button>` : ""}
       <div class="totals-bar" data-totals></div>`;
-    bindDateChip(body, (d) => { m.date = d; });
+    bindDateChip(body, (d) => { m.date = d; applyPlan(); drawSuggest(); });
     body.addEventListener("change", (e) => {
       if (e.target.name === "time") {
         m.time = e.target.value || m.time;
         body.querySelector("[data-time]").textContent = m.time;
       }
       const unit = e.target.closest("[data-unit]");
-      if (unit) { m.items[Number(unit.dataset.unit)].unit = unit.value; drawItems(); }
+      if (unit) { m.auto = false; m.items[Number(unit.dataset.unit)].unit = unit.value; drawItems(); }
     });
     body.addEventListener("input", (e) => {
       const q = e.target.closest("[data-qty]");
-      if (q) { m.items[Number(q.dataset.qty)].quantity = q.value; drawTotals(); drawRowKcal(Number(q.dataset.qty)); }
+      if (q) { m.auto = false; m.items[Number(q.dataset.qty)].quantity = q.value; drawTotals(); drawRowKcal(Number(q.dataset.qty)); }
     });
     body.addEventListener("click", (e) => {
       const slot = e.target.closest("[data-slot]");
-      if (slot) { m.slot = slot.dataset.slot; haptic(); drawSlots(); drawSuggest(); return; }
+      if (slot) { m.slot = slot.dataset.slot; haptic(); applyPlan(); drawSlots(); drawSuggest(); return; }
       const type = e.target.closest("[data-type]");
       if (type) { m.mealType = type.dataset.type; haptic(); drawSlots(); drawSuggest(); return; }
       const opt = e.target.closest("[data-option]");
-      if (opt) {
-        const o = st.get("meal_options", opt.dataset.option);
-        m.items = optionItems(st, opt.dataset.option);
-        Object.assign(m, { option: opt.dataset.option, kind: o.kind, price: o.price,
-          title: o.code ? `${o.code} · ${o.name}` : o.name });
-        haptic("success"); drawItems(); drawSuggest(); return;
-      }
+      if (opt) { useOption(opt.dataset.option); haptic("success"); drawItems(); drawSuggest(); return; }
       const rep = e.target.closest("[data-repeat]");
       if (rep) {
         const src = st.get("meal_entries", rep.dataset.repeat);
         m.items = entryItems(st, rep.dataset.repeat).map((i) => ({ ...i, log: null }));
-        Object.assign(m, { option: src.option_id, kind: src.kind, price: src.price, title: src.title });
+        Object.assign(m, { option: src.option_id, kind: src.kind, price: src.price, title: src.title, auto: false });
         haptic("success"); drawItems(); drawSuggest(); return;
       }
       const fav = e.target.closest("[data-fav]");
       if (fav) {
         m.items = favoriteItems(st, fav.dataset.fav);
-        Object.assign(m, { option: null, kind: "personalizada", price: null, title: st.get("favorite_meals", fav.dataset.fav).name });
+        Object.assign(m, { option: null, kind: "personalizada", price: null, title: st.get("favorite_meals", fav.dataset.fav).name, auto: false });
         haptic("success"); drawItems(); drawSuggest(); return;
       }
       const step = e.target.closest("[data-step]");
@@ -129,22 +130,40 @@ export function openMeal(ctx, { entry = null } = {}) {
         const it = m.items[i];
         const q = parseNum(it.quantity) || 0;
         const delta = it.unit === "g" || it.unit === "ml" ? (q >= 100 ? 10 : 5) : (it.unit === "porcao" || it.unit === "un" ? 1 : 0.5);
+        m.auto = false;
         it.quantity = String(Math.max(delta, +(q + delta * Number(step.dataset.step)).toFixed(2)));
         haptic(); drawItems(); return;
       }
       const rm = e.target.closest("[data-remove]");
-      if (rm) { m.items.splice(Number(rm.dataset.remove), 1); haptic(); drawItems(); drawSuggest(); return; }
+      if (rm) { m.auto = false; m.items.splice(Number(rm.dataset.remove), 1); haptic(); drawItems(); drawSuggest(); return; }
       if (e.target.closest("[data-add-food]")) {
         openFoodPicker(ctx, (food) => {
           const f = st.get("foods", food);
           const unit = f.unit_weight_g ? "un" : "g";
+          m.auto = false;
           m.items.push({ food, quantity: unit === "un" ? 1 : (f.default_portion_g || 100), unit, log: null });
           drawItems(); drawSuggest();
         });
       }
       if (e.target.closest("[data-delete]")) removeRecord(ctx, "meal_entries", entry, sheet, "esta refeição");
     });
+    applyPlan();
     drawSlots(); drawSuggest(); drawItems();
+
+    function useOption(key, auto = false) {
+      const o = st.get("meal_options", key);
+      m.items = optionItems(st, key);
+      Object.assign(m, { option: key, kind: o.kind, price: o.price, title: o.code ? `${o.code} · ${o.name}` : o.name, auto });
+    }
+
+    // Refeição nova: já vem com a opção planejada para o dia (se houver). Troca enquanto o usuário não mexer nos itens.
+    function applyPlan() {
+      if (entry || (m.items.length && !m.auto)) return;
+      const planned = plannedOption(st, m.date, m.slot);
+      if (planned) useOption(planned, true);
+      else if (m.auto) Object.assign(m, { items: [], option: null, kind: "personalizada", price: null, title: "", auto: false });
+      drawItems?.();
+    }
 
     function drawSlots() {
       const slots = st.filter("meal_plan_slots", (s) => s.is_active).sort((a, b) => a[1].sort_order - b[1].sort_order);
@@ -155,7 +174,9 @@ export function openMeal(ctx, { entry = null } = {}) {
 
     function drawSuggest() {
       const box = body.querySelector("[data-suggest]");
-      const options = m.slot ? st.filter("meal_options", (o) => o.slot_id === m.slot && o.is_active).sort((a, b) => a[1].sort_order - b[1].sort_order) : [];
+      const planned = plannedOption(st, m.date, m.slot);
+      const options = m.slot ? st.filter("meal_options", (o, k) => o.slot_id === m.slot && (o.is_active || k === planned))
+        .sort((a, b) => (b[0] === planned) - (a[0] === planned) || a[1].sort_order - b[1].sort_order) : [];
       const sameMeal = (e) => (m.slot ? e.slot_id === m.slot : e.meal_type === m.mealType);
       const seen = new Set();
       const recent = st.filter("meal_entries", (e, k) => k !== entry && sameMeal(e))
@@ -174,7 +195,7 @@ export function openMeal(ctx, { entry = null } = {}) {
       const parts = [];
       if (options.length) {
         parts.push(`<h3 class="section-title">Do plano</h3><div class="sug-row">${options.map(([k, o]) =>
-          card("data-option", k, o.code ? `${o.code} · ${o.name}` : o.name, o.kind === "marmita" ? "Marmita" : "Opção do plano", optKcal(k), m.option === k)).join("")}</div>`);
+          card("data-option", k, o.code ? `${o.code} · ${o.name}` : o.name, k === planned ? "Planejada para o dia" : o.kind === "marmita" ? "Marmita" : "Opção do plano", optKcal(k), m.option === k)).join("")}</div>`);
       }
       if (recent.length) {
         parts.push(`<h3 class="section-title">Repetir</h3><div class="sug-row">${recent.map(([k, e]) =>
@@ -255,7 +276,7 @@ export function openFoodPicker(ctx, onPick) {
       }
       body.querySelector("[data-results]").innerHTML = list.length ? list.map((x) => `
         <li><button type="button" class="row-btn" data-food="${esc(x.key)}"><span><b>${esc(x.f.name)}</b>
-        <small>${fmtInt(x.f.kcal_100g)} kcal · P ${fmt(x.f.protein_100g)} · C ${fmt(x.f.carbs_100g)} · G ${fmt(x.f.fat_100g)} /100 g</small></span>${icon("plus")}</button></li>`).join("")
+        <small>${x.f.is_recipe ? "Receita · " : ""}${fmtInt(x.f.kcal_100g)} kcal · P ${fmt(x.f.protein_100g)} · C ${fmt(x.f.carbs_100g)} · G ${fmt(x.f.fat_100g)} /100 g</small></span>${icon("plus")}</button></li>`).join("")
         : `<li class="empty">${foods.length ? "Nada encontrado. Crie o alimento abaixo." : "Catálogo vazio: importe os dados do PC ou crie o alimento."}</li>`;
     };
     body.querySelector("[name=q]").addEventListener("input", draw);
